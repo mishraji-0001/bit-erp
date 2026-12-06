@@ -1,0 +1,69 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# env
+.env
+.env.local
+.env.*.local
+# ...but keep the local demo defaults (no secrets) so a fresh clone runs:
+!.env
+!apps/web/.env.local
+!packages/db/.env
+
+# database
+*.db
+*.db-journal
+packages/db/prisma/dev.db
+packages/db/prisma/*.db
+
+# logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# editor / os
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# uploads
+uploads/
+
+# deps
+node_modules/
+.pnpm-store/
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# secrets - NEVER commit
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+credentials.json
+secrets.json
+
+# build
+dist/
+build/
+.next/
+out/
+target/
+*.exe
+*.log
+.DS_Store

@@ -1,0 +1,25 @@
+{
+  "name": "bit-erp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Unified BIT ERP — one portal for all 7 BIT campuses",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:generate": "pnpm --filter @bit/db generate",
+    "db:push": "pnpm --filter @bit/db push",
+    "db:seed": "pnpm --filter @bit/db seed",
+    "db:reset": "pnpm --filter @bit/db reset",
+    "db:verify": "pnpm --filter @bit/db verify",
+    "dev:api": "pnpm --filter @bit/api start:dev",
+    "dev:web": "pnpm --filter @bit/web dev",
+    "dev": "pnpm --parallel --filter @bit/api --filter @bit/web run dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test:smoke": "node scripts/smoke-test.mjs",
+    "test:rbac": "node scripts/rbac-test.mjs"
+  }
+}

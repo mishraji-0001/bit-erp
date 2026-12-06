@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile=false
+      - name: Generate Prisma client
+        run: pnpm --filter @bit/db run generate
+      - name: Build db package
+        run: pnpm --filter @bit/db run build
+      - name: Push schema (SQLite) and seed
+        env:
+          DATABASE_URL: file:./dev.db
+        run: |
+          pnpm --filter @bit/db exec prisma db push --schema=prisma/schema.prisma --skip-generate
+          pnpm --filter @bit/db run seed
+      - name: Verify counts
+        env:
+          DATABASE_URL: file:./dev.db
+        run: pnpm --filter @bit/db run verify
+      - name: Typecheck
+        run: pnpm -r typecheck
+      - name: Build API
+        run: pnpm --filter @bit/api build
+      - name: Build Web
+        run: pnpm --filter @bit/web build

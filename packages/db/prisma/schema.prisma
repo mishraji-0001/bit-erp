@@ -1,0 +1,562 @@
+// Unified BIT ERP — Prisma schema
+// NOTE: enums are stored as String (SQLite-compatible) so this runs locally on
+// SQLite and on PostgreSQL later without schema changes. Allowed values are
+// documented inline next to each field.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // switch to "postgresql" (DATABASE_URL) for production
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// TENANCY
+// ─────────────────────────────────────────────────────────────
+
+model Campus {
+  id            String   @id @default(cuid())
+  code          String   @unique // MES, JPR, PAT, DEO, LAL, NOI, UPOLY
+  name          String
+  city          String
+  state         String
+  establishedYear Int
+  residency     String   // "residential" | "non_residential" | "limited"
+  hasHostel     Boolean  @default(false)
+  hasMess       Boolean  @default(false)
+  tagline       String?
+  primaryColor  String?
+  createdAt     DateTime @default(now())
+
+  departments   Department[]
+  programs      Program[]
+  users         User[]
+  notices       Notice[]
+  events        Event[]
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  campusId  String
+  campus    Campus   @relation(fields: [campusId], references: [id])
+  code      String
+  name      String
+  createdAt DateTime @default(now())
+
+  courses   Course[]
+  programs  Program[]
+
+  @@unique([campusId, code])
+}
+
+model Session {
+  id        String   @id @default(cuid()) // e.g. MO-2026, SP-2026
+  name      String   @unique
+  term      String   // "MO" | "SP" | "SHORT"
+  year      Int
+  isCurrent Boolean  @default(false)
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime @default(now())
+
+  offerings       CourseOffering[]
+  feeStructures   FeeStructure[]
+  examSchedules   ExamSchedule[]
+  admissionRounds AdmissionRound[]
+}
+
+// ─────────────────────────────────────────────────────────────
+// ACADEMICS
+// ─────────────────────────────────────────────────────────────
+
+model Program {
+  id           String  @id @default(cuid())
+  code         String  @unique
+  name         String
+  level        String  // UG | PG | PHD | DIPLOMA | INTEGRATED
+  durationYrs  Int
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  createdAt    DateTime @default(now())
+
+  campuses      Campus[]
+  versions      ProgramVersion[]
+  courses       Course[]
+  applications  Application[]
+  feeStructures FeeStructure[]
+  students      StudentProfile[]
+}
+
+model ProgramVersion {
+  id            String   @id @default(cuid())
+  programId     String
+  program       Program  @relation(fields: [programId], references: [id])
+  startYear     String   // "2024-2025"
+  accreditation String?  // "NBA up to 2028"
+  courseStructureUrl String?
+  syllabusUrl   String?
+  createdAt     DateTime @default(now())
+
+  courses       Course[]
+
+  @@unique([programId, startYear])
+}
+
+model Course {
+  id               String  @id @default(cuid())
+  code             String
+  title            String
+  credits          Int
+  type             String  // theory | lab | project
+  departmentId     String?
+  department       Department? @relation(fields: [departmentId], references: [id])
+  programId        String?
+  program          Program? @relation(fields: [programId], references: [id])
+  programVersionId String?
+  programVersion   ProgramVersion? @relation(fields: [programVersionId], references: [id])
+  createdAt        DateTime @default(now())
+
+  offerings CourseOffering[]
+
+  @@unique([code])
+}
+
+model CourseOffering {
+  id          String   @id @default(cuid())
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id])
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id])
+  campusId    String
+  seatCap     Int      @default(60)
+  facultyId   String?
+  faculty     FacultyProfile? @relation(fields: [facultyId], references: [id])
+  createdAt   DateTime @default(now())
+
+  enrollments     Enrollment[]
+  attendance      AttendanceRecord[]
+  marks           Mark[]
+  results         Result[]
+  timetableSlots  TimetableSlot[]
+  exams           ExamSchedule[]
+
+  @@unique([courseId, sessionId, campusId])
+}
+
+model TimetableSlot {
+  id         String   @id @default(cuid())
+  offeringId String
+  offering   CourseOffering @relation(fields: [offeringId], references: [id])
+  dayOfWeek  Int      // 1=Mon .. 6=Sat
+  startTime  String   // "09:00"
+  endTime    String   // "09:50"
+  room       String?
+  createdAt  DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────
+// IDENTITY
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  role         String   // STUDENT | FACULTY | HOD | CAMPUS_ADMIN | COE | EXAM_STAFF | ACCOUNTS | PLACEMENT | DSW | IQAC | REGISTRAR | SUPERADMIN
+  name         String
+  phone        String?
+  campusId     String?
+  campus       Campus?  @relation(fields: [campusId], references: [id])
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  student   StudentProfile?
+  faculty   FacultyProfile?
+}
+
+model StudentProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  regNo          String   @unique // e.g. btech10001.26  /  BITDAIDS26-4
+  rollNo         String?
+  programId      String
+  program        Program  @relation(fields: [programId], references: [id])
+  campusId       String
+  batch          String   // "2026"
+  currentSemester Int     @default(1)
+  category       String?  // GEN | OBC | EWS | SC | ST | PwD + state quota
+  status         String   @default("ACTIVE") // ACTIVE | GRADUATED | WITHDRAWN | CANCELLED
+  abcId          String?  // Academic Bank of Credits
+  createdAt      DateTime @default(now())
+
+  enrollments Enrollment[]
+  attendance  AttendanceRecord[]
+  invoices    FeeInvoice[]
+  payments    Payment[]
+  results     Result[]
+  examRegs    ExamRegistration[]
+  guardians   Guardian[]
+}
+
+model FacultyProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id])
+  employeeCode String   @unique
+  departmentId String?
+  campusId     String
+  designation  String   @default("Assistant Professor")
+  createdAt    DateTime @default(now())
+
+  offerings CourseOffering[]
+  attendanceMarked AttendanceRecord[]
+}
+
+model Guardian {
+  id        String   @id @default(cuid())
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id])
+  name      String
+  relation  String
+  phone     String?
+  email     String?
+}
+
+// ─────────────────────────────────────────────────────────────
+// REGISTRATION & ATTENDANCE
+// ─────────────────────────────────────────────────────────────
+
+model Enrollment {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    StudentProfile @relation(fields: [studentId], references: [id])
+  offeringId String
+  offering   CourseOffering @relation(fields: [offeringId], references: [id])
+  sessionId  String
+  status     String   @default("REGISTERED") // REGISTERED | DROPPED | COMPLETED
+  createdAt  DateTime @default(now())
+
+  @@unique([studentId, offeringId])
+}
+
+model AttendanceRecord {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    StudentProfile @relation(fields: [studentId], references: [id])
+  offeringId String
+  offering   CourseOffering @relation(fields: [offeringId], references: [id])
+  date       DateTime
+  status     String   // PRESENT | ABSENT | LEAVE
+  markedById String?
+  markedBy   FacultyProfile? @relation(fields: [markedById], references: [id])
+  createdAt  DateTime @default(now())
+
+  @@unique([studentId, offeringId, date])
+}
+
+// ─────────────────────────────────────────────────────────────
+// ADMISSIONS
+// ─────────────────────────────────────────────────────────────
+
+model AdmissionRound {
+  id        String   @id @default(cuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id])
+  name      String   // "Round 1" | "Round 2" | "Special Round"
+  route     String   // JOSAA | STATE_QUOTA_BC1_BC2 | DIRECT | DIPLOMA_LATERAL | PHD
+  opensAt   DateTime?
+  closesAt  DateTime?
+  status    String   @default("OPEN") // OPEN | CLOSED | PUBLISHED
+  createdAt DateTime @default(now())
+
+  applications Application[]
+}
+
+model Applicant {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  phone     String?
+  category  String?  // GEN | OBC_NCL | EWS | SC | ST | BC1 | BC2
+  domicileState String?
+  class12Pct Float?
+  createdAt DateTime @default(now())
+
+  applications Application[]
+}
+
+model Application {
+  id          String   @id @default(cuid())
+  applicantId String
+  applicant   Applicant @relation(fields: [applicantId], references: [id])
+  programId   String
+  program     Program  @relation(fields: [programId], references: [id])
+  campusId    String
+  roundId     String?
+  round       AdmissionRound? @relation(fields: [roundId], references: [id])
+  status      String   @default("SUBMITTED") // SUBMITTED | VERIFIED | MERIT | ALLOTTED | ENROLLED | REJECTED | CANCELLED
+  meritRank   Int?
+  createdAt   DateTime @default(now())
+
+  allotment SeatAllotment?
+}
+
+model SeatAllotment {
+  id            String   @id @default(cuid())
+  applicationId String   @unique
+  application   Application @relation(fields: [applicationId], references: [id])
+  campusId      String
+  programId     String
+  category      String?
+  allottedAt    DateTime @default(now())
+  feePaid       Boolean  @default(false)
+  reportingSlot String?
+}
+
+// ─────────────────────────────────────────────────────────────
+// FINANCE
+// ─────────────────────────────────────────────────────────────
+
+model FeeStructure {
+  id         String   @id @default(cuid())
+  programId  String
+  program    Program  @relation(fields: [programId], references: [id])
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id])
+  campusId   String
+  category   String?  // null = all categories
+  tuition    Float
+  hostel     Float    @default(0)
+  caution    Float    @default(0)
+  other      Float    @default(0)
+  createdAt  DateTime @default(now())
+
+  @@unique([programId, sessionId, campusId, category])
+}
+
+model FeeInvoice {
+  id         String   @id @default(cuid())
+  invoiceNo  String   @unique
+  studentId  String
+  student    StudentProfile @relation(fields: [studentId], references: [id])
+  sessionId  String
+  amount     Float
+  lateFine   Float    @default(0)
+  paidAmount Float    @default(0)
+  dueDate    DateTime?
+  status     String   @default("PENDING") // PENDING | PARTIAL | PAID | OVERDUE
+  createdAt  DateTime @default(now())
+
+  payments Payment[]
+}
+
+model Payment {
+  id                String   @id @default(cuid())
+  invoiceId         String
+  invoice           FeeInvoice @relation(fields: [invoiceId], references: [id])
+  studentId         String
+  student           StudentProfile @relation(fields: [studentId], references: [id])
+  amount            Float
+  method            String   // RAZORPAY | DD | CHALLAN | CASH | OFFLINE
+  mode              String?  // UPI | NETBANKING | CARD | WALLET
+  gatewayPaymentId  String?  @unique // razorpay_payment_id (idempotency)
+  gatewayOrderId    String?
+  status            String   @default("CREATED") // CREATED | CAPTURED | FAILED | REFUNDED
+  receiptNo         String?  @unique
+  paidAt            DateTime?
+  createdAt         DateTime @default(now())
+}
+
+model Refund {
+  id          String   @id @default(cuid())
+  paymentId   String?
+  studentId   String
+  amount      Float
+  reasonCode  String   // ADMISSION_CANCELLED | EXCESS_PAID | CAUTION_MONEY | OTHER
+  status      String   @default("REQUESTED") // REQUESTED | APPROVED | PROCESSED | REJECTED
+  method      String   @default("BANK_TRANSFER")
+  createdAt   DateTime @default(now())
+}
+
+model Scholarship {
+  id          String   @id @default(cuid())
+  code        String   @unique // GP_BIRLA | BIT_ASSISTANTSHIP | AICTE | E_KALYAN | IRS | ...
+  name        String
+  amountDesc  String?
+  createdAt   DateTime @default(now())
+
+  applications ScholarshipApplication[]
+}
+
+model ScholarshipApplication {
+  id            String   @id @default(cuid())
+  scholarshipId String
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id])
+  studentId     String
+  status        String   @default("APPLIED") // APPLIED | APPROVED | DISBURSED | REJECTED
+  amount        Float?
+  createdAt     DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────
+// EXAMINATIONS
+// ─────────────────────────────────────────────────────────────
+
+model ExamSchedule {
+  id         String   @id @default(cuid())
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id])
+  offeringId String
+  offering   CourseOffering @relation(fields: [offeringId], references: [id])
+  examDate   DateTime
+  startTime  String
+  endTime    String
+  hall       String?
+  status     String   @default("SCHEDULED") // SCHEDULED | COMPLETED
+  createdAt  DateTime @default(now())
+
+  registrations ExamRegistration[]
+}
+
+model ExamRegistration {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    StudentProfile @relation(fields: [studentId], references: [id])
+  examId     String
+  exam       ExamSchedule @relation(fields: [examId], references: [id])
+  type       String   @default("REGULAR") // REGULAR | BACKLOG
+  eligible   Boolean  @default(true)
+  seatNo     String?
+  hallTicketNo String? @unique
+  createdAt  DateTime @default(now())
+
+  @@unique([studentId, examId])
+}
+
+model Mark {
+  id         String   @id @default(cuid())
+  studentId  String
+  offeringId String
+  offering   CourseOffering @relation(fields: [offeringId], references: [id])
+  midMarks   Float    @default(0)  // out of 25 base
+  assignment Float    @default(0)  // out of 10 base
+  endMarks   Float    @default(0)  // out of 60 base
+  recordedAt DateTime @default(now())
+
+  @@unique([studentId, offeringId])
+}
+
+model Result {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    StudentProfile @relation(fields: [studentId], references: [id])
+  offeringId String
+  offering   CourseOffering @relation(fields: [offeringId], references: [id])
+  sessionId  String
+  totalMarks Float
+  grade      String   // O | A+ | A | B+ | B | C | P | F
+  gradePoint Float
+  passed     Boolean
+  isBacklog  Boolean  @default(false)
+  publishedAt DateTime @default(now())
+
+  @@unique([studentId, offeringId, sessionId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// CONTENT
+// ─────────────────────────────────────────────────────────────
+
+model Notice {
+  id         String   @id @default(cuid())
+  campusId   String?
+  campus     Campus?  @relation(fields: [campusId], references: [id])
+  title      String
+  body       String
+  category   String   @default("GENERAL") // GENERAL | ADMISSION | EXAM | SCHOLARSHIP | PLACEMENT | TENDER
+  department String?
+  published  Boolean  @default(true)
+  publishedAt DateTime @default(now())
+}
+
+model Event {
+  id         String   @id @default(cuid())
+  campusId   String?
+  campus     Campus?  @relation(fields: [campusId], references: [id])
+  title      String
+  description String?
+  venue      String?
+  startsAt   DateTime
+  endsAt     DateTime?
+  createdAt  DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────
+// PLACEMENTS
+// ─────────────────────────────────────────────────────────────
+
+model Recruiter {
+  id       String   @id @default(cuid())
+  name     String
+  sector   String?
+  logoText String?
+  createdAt DateTime @default(now())
+
+  drives Drive[]
+}
+
+model Drive {
+  id          String   @id @default(cuid())
+  recruiterId String
+  recruiter   Recruiter @relation(fields: [recruiterId], references: [id])
+  title       String
+  minCgpa     Float    @default(0)
+  minAttendance Float  @default(0) // e.g. 65 or 75
+  driveDate   DateTime?
+  status      String   @default("UPCOMING") // UPCOMING | ONGOING | COMPLETED
+  createdAt   DateTime @default(now())
+
+  offers Offer[]
+}
+
+model Offer {
+  id        String   @id @default(cuid())
+  driveId   String
+  drive     Drive    @relation(fields: [driveId], references: [id])
+  studentId String
+  ctc       Float?
+  status    String   @default("OFFERED") // OFFERED | ACCEPTED | DECLINED
+  createdAt DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────
+// RESEARCH
+// ─────────────────────────────────────────────────────────────
+
+model Grant {
+  id           String   @id @default(cuid())
+  title        String
+  piName       String
+  department   String?
+  agency       String
+  amount       Float
+  status       String   @default("ONGOING") // ONGOING | COMPLETED
+  createdAt    DateTime @default(now())
+}
+
+// ─────────────────────────────────────────────────────────────
+// AUDIT
+// ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String   // e.g. MARKS_WRITE, RESULT_RUN, FEE_STATUS_CHANGE
+  entity    String
+  entityId  String?
+  detail    String?  // JSON string
+  createdAt DateTime @default(now())
+}

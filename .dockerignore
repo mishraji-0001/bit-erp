@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+*.db
+*.db-journal
+.env
+.env.local
+.git
+.github
+logs
+*.log

@@ -1,0 +1,90 @@
+# BIT Unified ERP — full local stack
+# Usage:  docker compose -f docker/docker-compose.yml up -d
+# Note: this provides Postgres/Redis/MinIO/Keycloak for the production-shaped path.
+# For quick local dev the app runs on SQLite (see README) and needs none of this.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bit-postgres
+    environment:
+      POSTGRES_USER: bit
+      POSTGRES_PASSWORD: bit
+      POSTGRES_DB: bit_erp
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bit -d bit_erp"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: bit-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: bit-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: bitminio
+      MINIO_ROOT_PASSWORD: bitminio123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0
+    container_name: bit-keycloak
+    command: start-dev
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports:
+      - "8081:8080"
+
+  api:
+    build:
+      context: ..
+      dockerfile: docker/api.Dockerfile
+    container_name: bit-api
+    environment:
+      DATABASE_URL: postgresql://bit:bit@postgres:5432/bit_erp?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: change-me-in-production
+      API_PORT: "4000"
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/web.Dockerfile
+    container_name: bit-web
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  miniodata:
